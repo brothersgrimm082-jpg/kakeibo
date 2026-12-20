@@ -27,8 +27,10 @@
       --border: #efe3dc;
       --danger: #d9534f;
       --danger-bg: #fdf0ef;
-      --warn: #e09f3e;
-      --success: #6b9e78;
+      --warn: #d48a1e;
+      --warn-bg: #fff6e5;
+      --success: #4d8b5f;
+      --success-bg: #edf7f0;
       --radius: 18px;
     }
 
@@ -194,7 +196,7 @@
       color: #fff;
     }
     .btn-sm {
-      padding: 6px 13px;
+      padding: 6px 12px;
       font-size: 12px;
       width: auto;
     }
@@ -284,6 +286,44 @@
       text-align: center;
     }
 
+    /* Tax Controls & Info */
+    .receipt-meta-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .bulk-tax-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .bulk-tax-row span {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .bulk-tax-btn {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      color: var(--text);
+      border-radius: 99px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .bulk-tax-btn:active {
+      background: var(--primary-light);
+      border-color: var(--primary);
+    }
+
     /* Parsed Items List */
     .parsed-item {
       border: 1.5px solid var(--border);
@@ -307,18 +347,83 @@
       border-radius: 99px;
       white-space: nowrap;
     }
+    .parsed-item-mid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
     .parsed-item-bottom {
       display: grid;
-      grid-template-columns: 1.35fr 1fr auto;
+      grid-template-columns: 1.1fr 1fr;
       gap: 6px;
       align-items: center;
     }
     .parsed-item input,
     .parsed-item select {
       min-height: 36px;
-      padding: 7px 9px;
+      padding: 6px 9px;
       font-size: 14px;
       border-radius: 10px;
+    }
+    .item-tax-preview {
+      margin-top: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      border-radius: 8px;
+      padding: 3px 8px;
+      display: inline-block;
+    }
+    .item-tax-preview.hidden {
+      display: none;
+    }
+
+    .tax-summary-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 12px 0;
+    }
+    .tax-breakdown-line {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .tax-match-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 10px;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+    .tax-match-ok {
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid #cce5d2;
+    }
+    .tax-match-warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid #f5d79e;
+    }
+
+    .manual-tax-preview {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      padding: 7px 12px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .manual-tax-preview.show {
+      display: block;
     }
 
     /* Summary & Category Bars */
@@ -571,12 +676,12 @@
       <label class="upload-box" for="receiptFile">
         <div style="font-size: 30px;">🧾</div>
         <p>タップしてレシートを撮影 / 写真を選択</p>
-        <small>明細ごとに17カテゴリへ自動振り分け＆割引も自動合算</small>
+        <small>明細ごとに17カテゴリへ自動振り分け・外税と割引も自動計算</small>
         <img id="receiptPreview" alt="レシートプレビュー" />
       </label>
       <input type="file" id="receiptFile" accept="image/*" style="display:none" />
       <div id="aiLoading" class="loading-banner">
-        ⏳ AIがレシートの明細とカテゴリを読み取り中...
+        ⏳ AIがレシートの明細・税区分を読み取り中...
       </div>
     </div>
 
@@ -602,20 +707,34 @@
       </div>
       <div class="form-group">
         <label class="field-label">店名・購入先</label>
-        <input type="text" id="parsedStore" placeholder="例：ダイエー" />
+        <input type="text" id="parsedStore" placeholder="例：ダイソー" />
       </div>
 
-      <label class="field-label">商品明細（直した商品名・カテゴリは次回から自動学習します）</label>
+      <div id="parsedReceiptInfo" class="receipt-meta-box" style="display:none;"></div>
+
+      <label class="field-label">商品明細（金額はレシート印字額／外税はアプリ側で自動税込化）</label>
+      <div class="bulk-tax-row">
+        <span>一括変更:</span>
+        <button type="button" class="bulk-tax-btn" id="bulkIncludedBtn">すべて税込</button>
+        <button type="button" class="bulk-tax-btn" id="bulkEx8Btn">すべて外8%</button>
+        <button type="button" class="bulk-tax-btn" id="bulkEx10Btn">すべて外10%</button>
+      </div>
       <div id="parsedItemsContainer"></div>
 
-      <div style="display:flex; justify-content:space-between; align-items:center; margin: 12px 0;">
+      <div style="margin-top: 10px;">
         <button type="button" class="btn btn-secondary btn-sm" id="addParsedRowBtn">＋ 明細を追加</button>
-        <div style="font-weight:900; font-size:16px;">
-          合計: <span id="parsedTotal" class="text-primary">0</span>円
-        </div>
       </div>
 
-      <button type="button" class="btn btn-primary" id="saveParsedBtn">この内容で家計簿に登録する</button>
+      <div class="tax-summary-box">
+        <div id="parsedTaxBreakdown" class="tax-breakdown-line"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:13px; font-weight:700; color:var(--muted);">登録合計（税込）</span>
+          <span style="font-weight:900; font-size:18px;" class="text-primary"><span id="parsedTotal">0</span>円</span>
+        </div>
+        <div id="parsedMatchStatus" style="display:none;"></div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="saveParsedBtn">税込金額で家計簿に登録する</button>
     </div>
 
     <!-- 手入力フォーム -->
@@ -637,16 +756,25 @@
           </select>
         </div>
       </div>
+      <div class="form-group">
+        <label class="field-label">カテゴリ</label>
+        <select id="manualCategory"></select>
+      </div>
       <div class="grid-2">
-        <div>
-          <label class="field-label">カテゴリ</label>
-          <select id="manualCategory"></select>
-        </div>
         <div>
           <label class="field-label">金額（円）</label>
           <input type="number" id="manualAmount" inputmode="numeric" placeholder="例: 1200" />
         </div>
+        <div>
+          <label class="field-label">税区分</label>
+          <select id="manualTaxType">
+            <option value="included">税込</option>
+            <option value="ex8">外税 8%</option>
+            <option value="ex10">外税 10%</option>
+          </select>
+        </div>
       </div>
+      <div id="manualTaxPreview" class="manual-tax-preview"></div>
       <div class="form-group">
         <label class="field-label">品目・メモ</label>
         <input type="text" id="manualName" placeholder="例：給食費、ネット代、ランチなど" />
@@ -742,7 +870,7 @@
         <span>🧠 自動学習ルール（商品名・カテゴリ）</span>
         <button type="button" class="btn btn-danger btn-sm" id="clearAllRulesBtn">全削除</button>
       </div>
-      <p class="hint" style="margin-top:0; margin-bottom:8px;">登録時に修正した商品名やカテゴリを自動で記憶します（支払い方法は記憶しません）。</p>
+      <p class="hint" style="margin-top:0; margin-bottom:8px;">登録時に修正した商品名やカテゴリを自動で記憶します（支払い方法・税区分は記憶しません）。</p>
       <div id="learningRulesContainer"></div>
     </div>
 
@@ -803,6 +931,12 @@
     { name: "その他", budget: 10000 }
   ];
 
+  const TAX_LABELS = {
+    included: "税込",
+    ex8: "外8%",
+    ex10: "外10%"
+  };
+
   const DEFAULT_MODEL = "gemini-3.5-flash-lite";
   const DEPRECATED_MODELS = new Set([
     "gemini-2.5-flash",
@@ -823,6 +957,14 @@
   let learningRules = {};
   let currentMonth = "";
   let parsedDraftItems = [];
+  let receiptMeta = {
+    isTaxExclusive: false,
+    tax8Total: null,
+    tax10Total: null,
+    receiptTotal: null,
+    origSum8: null,
+    origSum10: null
+  };
   let pendingDeleteId = null;
   let pendingDeleteTimer = null;
   let confirmClearRules = false;
@@ -844,6 +986,25 @@
       .trim()
       .toLowerCase()
       .replace(/[\s ]+/g, "");
+  }
+
+  function parseOptionalNumber(val) {
+    if (val === null || val === undefined || val === "") return null;
+    const cleaned = String(val).replace(/[¥￥,円\s ]/g, "");
+    if (!cleaned || isNaN(Number(cleaned))) return null;
+    return Math.round(Number(cleaned));
+  }
+
+  function normalizeTaxType(val) {
+    const s = String(val || "").trim().toLowerCase();
+    if (s === "ex8" || s === "8" || s === "8%" || s.includes("外8") || s.includes("軽減")) return "ex8";
+    if (s === "ex10" || s === "10" || s === "10%" || s.includes("外10") || s.includes("標準")) return "ex10";
+    return "included";
+  }
+
+  function guessTaxTypeByCategory(cat) {
+    if (cat === "食費" || cat === "おやつ" || cat === "外食・総菜") return "ex8";
+    return "ex10";
   }
 
   function getActiveModel() {
@@ -935,10 +1096,17 @@
       document.getElementById("parsedArea").style.display = "none";
     });
     document.getElementById("addParsedRowBtn").addEventListener("click", () => {
-      parsedDraftItems.push({ rawName: "", name: "", amount: 0, category: "食費", learned: false });
+      const defaultTax = receiptMeta.isTaxExclusive ? "ex8" : "included";
+      parsedDraftItems.push({ rawName: "", name: "", baseAmount: 0, category: "食費", taxType: defaultTax, learned: false });
       renderParsedItems();
     });
+    document.getElementById("bulkIncludedBtn").addEventListener("click", () => applyBulkTaxType("included"));
+    document.getElementById("bulkEx8Btn").addEventListener("click", () => applyBulkTaxType("ex8"));
+    document.getElementById("bulkEx10Btn").addEventListener("click", () => applyBulkTaxType("ex10"));
     document.getElementById("saveParsedBtn").addEventListener("click", saveParsedItems);
+
+    document.getElementById("manualAmount").addEventListener("input", updateManualTaxPreview);
+    document.getElementById("manualTaxType").addEventListener("change", updateManualTaxPreview);
     document.getElementById("saveManualBtn").addEventListener("click", saveManualItem);
 
     document.getElementById("filterCategory").addEventListener("change", renderHistory);
@@ -961,6 +1129,28 @@
     document.getElementById("toast").addEventListener("click", () => {
       document.getElementById("toast").className = "";
     });
+  }
+
+  function applyBulkTaxType(taxType) {
+    parsedDraftItems.forEach(it => { it.taxType = taxType; });
+    renderParsedItems();
+  }
+
+  function updateManualTaxPreview() {
+    const amount = Number(document.getElementById("manualAmount").value) || 0;
+    const taxType = document.getElementById("manualTaxType").value;
+    const preview = document.getElementById("manualTaxPreview");
+
+    if (taxType === "included" || amount === 0) {
+      preview.className = "manual-tax-preview";
+      preview.textContent = "";
+      return;
+    }
+    const rate = taxType === "ex8" ? 0.08 : 0.10;
+    const tax = amount >= 0 ? Math.floor(amount * rate) : Math.trunc(amount * rate);
+    const total = amount + tax;
+    preview.textContent = `税込登録額: ${total.toLocaleString()}円（税抜 ${amount.toLocaleString()}円 ＋ 税 ${tax.toLocaleString()}円）`;
+    preview.className = "manual-tax-preview show";
   }
 
   function switchTab(tabName) {
@@ -1042,29 +1232,243 @@
     });
   }
 
+  // AIが誤って集計行（消費税・小計・合計など）を商品行に含めた場合の自動除外
+  function filterSummaryLines(items, meta) {
+    const summaryRegex = /^(消費税|外税額?|内税額?|税額|8%税額?|10%税額?|軽減税率?.*税|標準税率?.*税|消費税等?|小計|合計|合計金額|税込合計|税抜合計|お?預り?金?|お?釣[り]?|おつり|8%対象額?|10%対象額?|.*税対象額?)$/;
+    return items.filter(it => {
+      const label = String(it.rawName || it.name || "").replace(/[\s ]/g, "");
+      if (!label) return true;
+      if (summaryRegex.test(label)) {
+        if (/8%/.test(label) && meta.tax8Total === null && it.baseAmount > 0) {
+          meta.tax8Total = it.baseAmount;
+        } else if (/10%/.test(label) && meta.tax10Total === null && it.baseAmount > 0) {
+          meta.tax10Total = it.baseAmount;
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+
   // 割引・マイナス行を元商品へ自動統合するフォールバック
   function mergeDiscountItems(items) {
     const merged = [];
     for (let i = 0; i < items.length; i++) {
       const cur = { ...items[i] };
-      const isDiscountLabel = /値引|割引|割戻|ｸｰﾎﾟﾝ|クーポン|見切|％引|%引/.test(cur.name);
-      if (cur.amount < 0 || (isDiscountLabel && cur.amount <= 0)) {
-        const discVal = cur.amount < 0 ? cur.amount : -Math.abs(cur.amount);
+      const isDiscountLabel = /値引|割引|割戻|ｸｰﾎﾟﾝ|クーポン|見切|％引|%引/.test(cur.rawName || cur.name);
+      if (cur.baseAmount < 0 || (isDiscountLabel && cur.baseAmount <= 0)) {
+        const discVal = cur.baseAmount < 0 ? cur.baseAmount : -Math.abs(cur.baseAmount);
         if (merged.length > 0) {
-          let targetIdx = merged.length - 1;
+          let targetIdx = -1;
+          // まずは同じ税区分の直前商品を優先
           for (let j = merged.length - 1; j >= 0; j--) {
-            if (merged[j].amount + discVal >= 0) {
+            if (merged[j].taxType === cur.taxType && merged[j].baseAmount + discVal >= 0) {
               targetIdx = j;
               break;
             }
           }
-          merged[targetIdx].amount += discVal;
+          // なければ金額が足りる直前商品
+          if (targetIdx === -1) {
+            for (let j = merged.length - 1; j >= 0; j--) {
+              if (merged[j].baseAmount + discVal >= 0) {
+                targetIdx = j;
+                break;
+              }
+            }
+          }
+          if (targetIdx === -1) targetIdx = merged.length - 1;
+          merged[targetIdx].baseAmount += discVal;
         }
       } else {
         merged.push(cur);
       }
     }
     return merged;
+  }
+
+  // 最大剰余法でグループ税額を各行へ1円単位で配分
+  function distributeGroupTax(items, indices, rate, targetTax) {
+    const map = new Map();
+    const posEntries = [];
+
+    indices.forEach(idx => {
+      const amt = Number(items[idx].baseAmount) || 0;
+      if (amt > 0) {
+        const exact = amt * rate;
+        const fl = Math.floor(exact);
+        posEntries.push({
+          idx,
+          amt,
+          exact,
+          tax: fl,
+          rem: exact - fl
+        });
+      } else if (amt < 0) {
+        map.set(idx, Math.trunc(amt * rate));
+      } else {
+        map.set(idx, 0);
+      }
+    });
+
+    if (posEntries.length === 0) return map;
+
+    const sumFloors = posEntries.reduce((acc, e) => acc + e.tax, 0);
+    let diff = targetTax - sumFloors;
+
+    if (diff > 0) {
+      const sorted = posEntries.slice().sort((a, b) => (b.rem - a.rem) || (b.amt - a.amt) || (a.idx - b.idx));
+      for (let i = 0; i < diff; i++) {
+        sorted[i % sorted.length].tax += 1;
+      }
+    } else if (diff < 0) {
+      const sorted = posEntries.slice().sort((a, b) => (a.rem - b.rem) || (a.amt - b.amt) || (a.idx - b.idx));
+      let remain = Math.abs(diff);
+      let guard = 0;
+      while (remain > 0 && guard < sorted.length * 100) {
+        const e = sorted[guard % sorted.length];
+        if (e.amt + e.tax > 0 && e.tax > 0) {
+          e.tax -= 1;
+          remain--;
+        }
+        guard++;
+      }
+    }
+
+    posEntries.forEach(e => map.set(e.idx, e.tax));
+    return map;
+  }
+
+  // 全明細の税込金額・税額を算出
+  function computeParsedTaxes() {
+    const idx8 = [];
+    const idx10 = [];
+    let sum8 = 0;
+    let sum10 = 0;
+    let sumInc = 0;
+
+    parsedDraftItems.forEach((it, idx) => {
+      const amt = Number(it.baseAmount) || 0;
+      if (it.taxType === "ex8") {
+        idx8.push(idx);
+        sum8 += amt;
+      } else if (it.taxType === "ex10") {
+        idx10.push(idx);
+        sum10 += amt;
+      } else {
+        sumInc += amt;
+      }
+    });
+
+    const usePrinted8 = receiptMeta.tax8Total !== null && receiptMeta.origSum8 !== null && sum8 === receiptMeta.origSum8;
+    const usePrinted10 = receiptMeta.tax10Total !== null && receiptMeta.origSum10 !== null && sum10 === receiptMeta.origSum10;
+
+    let targetTax8 = 0;
+    if (sum8 !== 0) {
+      if (usePrinted8) {
+        targetTax8 = receiptMeta.tax8Total;
+      } else {
+        targetTax8 = sum8 >= 0 ? Math.floor(sum8 * 0.08) : Math.trunc(sum8 * 0.08);
+      }
+    }
+
+    let targetTax10 = 0;
+    if (sum10 !== 0) {
+      if (usePrinted10) {
+        targetTax10 = receiptMeta.tax10Total;
+      } else {
+        targetTax10 = sum10 >= 0 ? Math.floor(sum10 * 0.10) : Math.trunc(sum10 * 0.10);
+      }
+    }
+
+    // 印字税額が取得できなかったとき、レシート支払合計と四捨五入の方がピタリ一致すれば補正
+    if (receiptMeta.receiptTotal !== null && (!usePrinted8 || !usePrinted10) && (sum8 > 0 || sum10 > 0)) {
+      const floorTotal = sumInc + sum8 + targetTax8 + sum10 + targetTax10;
+      if (floorTotal !== receiptMeta.receiptTotal) {
+        const r8 = (!usePrinted8 && sum8 > 0) ? Math.round(sum8 * 0.08) : targetTax8;
+        const r10 = (!usePrinted10 && sum10 > 0) ? Math.round(sum10 * 0.10) : targetTax10;
+        const candList = [
+          { t8: r8, t10: targetTax10 },
+          { t8: targetTax8, t10: r10 },
+          { t8: r8, t10: r10 }
+        ];
+        for (const c of candList) {
+          if (sumInc + sum8 + c.t8 + sum10 + c.t10 === receiptMeta.receiptTotal) {
+            targetTax8 = c.t8;
+            targetTax10 = c.t10;
+            break;
+          }
+        }
+      }
+    }
+
+    const map8 = distributeGroupTax(parsedDraftItems, idx8, 0.08, targetTax8);
+    const map10 = distributeGroupTax(parsedDraftItems, idx10, 0.10, targetTax10);
+
+    const results = parsedDraftItems.map((it, idx) => {
+      const base = Number(it.baseAmount) || 0;
+      let tax = 0;
+      if (it.taxType === "ex8") tax = map8.get(idx) ?? 0;
+      else if (it.taxType === "ex10") tax = map10.get(idx) ?? 0;
+      return { base, tax, final: base + tax };
+    });
+
+    const total = results.reduce((acc, r) => acc + r.final, 0);
+    const tax8Sum = idx8.reduce((acc, i) => acc + results[i].tax, 0);
+    const tax10Sum = idx10.reduce((acc, i) => acc + results[i].tax, 0);
+
+    return { results, total, sum8, sum10, tax8Sum, tax10Sum };
+  }
+
+  function updateParsedTaxUI() {
+    const calc = computeParsedTaxes();
+
+    parsedDraftItems.forEach((it, idx) => {
+      const el = document.getElementById(`parsed-tax-preview-${idx}`);
+      if (!el) return;
+      const r = calc.results[idx];
+      if (it.taxType === "included") {
+        el.className = "item-tax-preview hidden";
+        el.textContent = "";
+      } else {
+        el.className = "item-tax-preview";
+        el.textContent = `→ 税込 ${r.final.toLocaleString()}円（+税 ${r.tax.toLocaleString()}円）`;
+      }
+    });
+
+    const parts = [];
+    if (calc.sum8 !== 0) parts.push(`外税8%: ${calc.tax8Sum.toLocaleString()}円（対象 ${calc.sum8.toLocaleString()}円）`);
+    if (calc.sum10 !== 0) parts.push(`外税10%: ${calc.tax10Sum.toLocaleString()}円（対象 ${calc.sum10.toLocaleString()}円）`);
+    const breakdownEl = document.getElementById("parsedTaxBreakdown");
+    breakdownEl.textContent = parts.length > 0 ? parts.join(" ／ ") : "外税計算なし（すべて税込表示として登録）";
+
+    document.getElementById("parsedTotal").textContent = calc.total.toLocaleString();
+
+    const matchEl = document.getElementById("parsedMatchStatus");
+    if (receiptMeta.receiptTotal !== null) {
+      const diff = calc.total - receiptMeta.receiptTotal;
+      matchEl.style.display = "block";
+      if (diff === 0) {
+        matchEl.className = "tax-match-badge tax-match-ok";
+        matchEl.textContent = `✅ レシート記載の合計（${receiptMeta.receiptTotal.toLocaleString()}円）と一致しています`;
+      } else {
+        const sign = diff > 0 ? "+" : "";
+        matchEl.className = "tax-match-badge tax-match-warn";
+        matchEl.textContent = `⚠️ レシート合計（${receiptMeta.receiptTotal.toLocaleString()}円）と ${sign}${diff.toLocaleString()}円 の差があります（明細の読み漏れ・割引・税区分をご確認ください）`;
+      }
+    } else {
+      matchEl.style.display = "none";
+    }
+  }
+
+  function updateReceiptInfoBox() {
+    const box = document.getElementById("parsedReceiptInfo");
+    const infoParts = [];
+    infoParts.push(receiptMeta.isTaxExclusive ? "税表示判定：外税（税抜表示）" : "税表示判定：内税（税込表示）");
+    if (receiptMeta.tax8Total !== null) infoParts.push(`印字8%税: ${receiptMeta.tax8Total.toLocaleString()}円`);
+    if (receiptMeta.tax10Total !== null) infoParts.push(`印字10%税: ${receiptMeta.tax10Total.toLocaleString()}円`);
+    if (receiptMeta.receiptTotal !== null) infoParts.push(`印字合計: ${receiptMeta.receiptTotal.toLocaleString()}円`);
+    box.textContent = infoParts.join(" ／ ");
+    box.style.display = "block";
   }
 
   async function handleReceiptUpload(event) {
@@ -1091,7 +1495,6 @@
       const model = getActiveModel();
       const categoryNames = DEFAULT_CATEGORIES.map(c => c.name).join("、");
 
-      // 学習済みルールをプロンプト用テキストに変換（最大60件）
       const ruleEntries = Object.values(learningRules).slice(-60);
       const ruleText = ruleEntries.length > 0
         ? ruleEntries.map(r => `・印字「${r.rawName || r.name}」→ 商品名「${r.name}」 / カテゴリ「${r.category}」`).join("\n")
@@ -1102,33 +1505,45 @@
 【使用可能なカテゴリ（必ずこの17個の中から1つ選ぶこと）】
 ${categoryNames}
 
-【この家庭の学習済みルール（一致・類似する商品があれば最優先で適用すること）】
+【この家庭の学習済みルール（商品名・カテゴリが一致/類似する場合は最優先で適用）】
 ${ruleText}
 
-【振り分け＆計算ルール】
-1. 割引・値引き・クーポン・○%引・見切り値引は、絶対に独立した行として出力しないでください。必ず対象商品の元価格から差し引いた「割引後の税込金額」で1行にまとめてください。
-2. レシートが「外税（税抜き表示＋末尾に消費税）」の場合は、軽減税率8%（飲食料品）や10%（日用品等）を加味した税込金額にするか、どうしても判別できない場合のみ「消費税」の行を追加してレシートの合計支払額と一致させてください。
-3. カテゴリ基準：
-   - 自炊用食材（肉・魚・野菜・米・パン・牛乳・卵・調味料など）→「食費」
-   - 弁当・お惣菜・外食・カフェ・テイクアウト →「外食・総菜」
-   - お菓子・スイーツ・アイス・菓子パン・ジュース →「おやつ」
-   - 洗剤・ティッシュ・トイレットペーパー・歯ブラシ・ゴミ袋・キッチン消耗品 →「日用品」
-   - 薬・絆創膏・サプリ・病院 →「医療・健康費」
-   - 衣類・靴・化粧品・スキンケア・美容院 →「被服・美容」
-   - 文房具・書籍・子ども用品・学校・習い事関連 →「教育費・子ども関係」
-   - レジャー・ゲーム・映画・交際費 →「娯楽・交際費」
-   - 上記以外 →「その他」
+【超重要：金額・消費税の読み取りルール（暗算禁止）】
+1. **自分で消費税を掛け算・計算しないでください**。レシートに印字されている金額をそのまま数値にしてください（計算はアプリ側で行います）。
+2. レシートが外税（税抜金額＋末尾に8%/10%の消費税額を加算）なら \`"isTaxExclusive": true\` にし、各商品に次の \`taxType\` を必ず付けてください：
+   - 軽減税率8%（レシートの \`※\` \`*\` \`軽\` マーク付き、または酒類以外の飲食料品）→ \`"ex8"\`
+   - 標準税率10%（日用品・雑貨・衣類・酒類・外食等）→ \`"ex10"\`
+3. 各商品の金額がすでに税込表示（内税）なら \`"isTaxExclusive": false\` にし、各商品の \`taxType\` は \`"included"\` にしてください。
+4. レシート末尾に書かれている「8%税額」「10%税額」「最終的な支払合計金額」を読み取り、それぞれ \`tax8Total\` / \`tax10Total\` / \`receiptTotal\` に入れてください（記載がなければ \`null\`）。
+5. **割引・値引き・クーポン・○%引・見切り値引は独立行にせず**、対象商品の印字額から差し引いた金額で1行にまとめてください（例：2個でよりどり割引等も対象商品の金額に反映）。
+6. **「消費税」「外税」「内税」「小計」「合計」「お預り」「お釣り」「税対象額」などの集計行は絶対に \`items\` に入れないでください**。
+
+【カテゴリ基準】
+- 自炊用食材（肉・魚・野菜・米・パン・牛乳・卵・調味料など）→「食費」
+- 弁当・お惣菜・外食・カフェ・テイクアウト →「外食・総菜」
+- お菓子・スイーツ・アイス・菓子パン・ジュース →「おやつ」
+- 洗剤・ティッシュ・トイレットペーパー・歯ブラシ・ゴミ袋・キッチン消耗品 →「日用品」
+- 薬・絆創膏・サプリ・病院 →「医療・健康費」
+- 衣類・靴・化粧品・スキンケア・美容院 →「被服・美容」
+- 文房具・書籍・子ども用品・学校・習い事関連 →「教育費・子ども関係」
+- レジャー・ゲーム・映画・交際費 →「娯楽・交際費」
+- 上記以外 →「その他」
 
 【出力JSONスキーマ】
 {
   "date": "YYYY-MM-DD（不明なら空文字）",
   "store": "店名（不明なら空文字）",
-  "payment": "クレカ または 現金 または QR・電子マネー（レシート記載から推測、不明ならクレカ）",
+  "payment": "クレカ または 現金 または QR・電子マネー（不明ならクレカ）",
+  "isTaxExclusive": true または false,
+  "tax8Total": 数値またはnull,
+  "tax10Total": 数値またはnull,
+  "receiptTotal": 数値またはnull,
   "items": [
     {
       "rawName": "レシート印字そのままの表記",
       "name": "分かりやすい商品名",
-      "amount": 数値（割引適用後の税込円）,
+      "amount": 数値（割引後・レシート印字そのままの額。外税レシートは税抜額）,
+      "taxType": "ex8" または "ex10" または "included",
       "category": "上記17カテゴリのいずれか"
     }
   ]
@@ -1198,19 +1613,30 @@ ${ruleText}
         document.getElementById("parsedPayment").value = result.payment;
       }
 
+      receiptMeta = {
+        isTaxExclusive: Boolean(result.isTaxExclusive),
+        tax8Total: parseOptionalNumber(result.tax8Total),
+        tax10Total: parseOptionalNumber(result.tax10Total),
+        receiptTotal: parseOptionalNumber(result.receiptTotal),
+        origSum8: null,
+        origSum10: null
+      };
+
       const validNames = new Set(DEFAULT_CATEGORIES.map(c => c.name));
       let rawItems = (result.items || []).map(item => ({
         rawName: item.rawName || item.name || "",
         name: item.name || item.rawName || "商品",
-        amount: Number(item.amount) || 0,
+        baseAmount: parseOptionalNumber(item.amount) ?? 0,
         category: validNames.has(item.category) ? item.category : "その他",
+        taxType: normalizeTaxType(item.taxType),
         learned: false
       }));
 
-      // アプリ側でもマイナス割引行を統合
+      // 集計行の二重計上ガード＆割引行の統合
+      rawItems = filterSummaryLines(rawItems, receiptMeta);
       rawItems = mergeDiscountItems(rawItems);
 
-      // 学習済みルールの完全照合適用
+      // 学習済みルールの適用（商品名・カテゴリのみ。税区分はレシート優先）
       parsedDraftItems = rawItems.map(it => {
         const k1 = normalizeKey(it.rawName);
         const k2 = normalizeKey(it.name);
@@ -1226,10 +1652,42 @@ ${ruleText}
         return it;
       });
 
-      if (parsedDraftItems.length === 0) {
-        parsedDraftItems.push({ rawName: "", name: "", amount: 0, category: "食費", learned: false });
+      // 外税フラグ漏れ・taxType未付与の自動補正
+      const sumBase = parsedDraftItems.reduce((acc, it) => acc + (Number(it.baseAmount) || 0), 0);
+      const printedTaxSum = (receiptMeta.tax8Total || 0) + (receiptMeta.tax10Total || 0);
+      if (
+        !receiptMeta.isTaxExclusive &&
+        printedTaxSum > 0 &&
+        receiptMeta.receiptTotal !== null &&
+        Math.abs((receiptMeta.receiptTotal - sumBase) - printedTaxSum) <= 3
+      ) {
+        receiptMeta.isTaxExclusive = true;
       }
 
+      const anyEx = parsedDraftItems.some(it => it.taxType === "ex8" || it.taxType === "ex10");
+      if (receiptMeta.isTaxExclusive && !anyEx && parsedDraftItems.length > 0) {
+        const has8 = (receiptMeta.tax8Total || 0) > 0;
+        const has10 = (receiptMeta.tax10Total || 0) > 0;
+        parsedDraftItems.forEach(it => {
+          if (has8 && !has10) it.taxType = "ex8";
+          else if (has10 && !has8) it.taxType = "ex10";
+          else it.taxType = guessTaxTypeByCategory(it.category);
+        });
+      }
+
+      // 初期対象額を記録（編集されていない間は印字税額を採用するため）
+      receiptMeta.origSum8 = parsedDraftItems
+        .filter(it => it.taxType === "ex8")
+        .reduce((acc, it) => acc + (Number(it.baseAmount) || 0), 0);
+      receiptMeta.origSum10 = parsedDraftItems
+        .filter(it => it.taxType === "ex10")
+        .reduce((acc, it) => acc + (Number(it.baseAmount) || 0), 0);
+
+      if (parsedDraftItems.length === 0) {
+        parsedDraftItems.push({ rawName: "", name: "", baseAmount: 0, category: "食費", taxType: "included", learned: false });
+      }
+
+      updateReceiptInfoBox();
       renderParsedItems();
       document.getElementById("parsedArea").style.display = "block";
       document.getElementById("parsedArea").scrollIntoView({ behavior: "smooth" });
@@ -1247,11 +1705,8 @@ ${ruleText}
   function renderParsedItems() {
     const container = document.getElementById("parsedItemsContainer");
     container.innerHTML = "";
-    let sum = 0;
 
     parsedDraftItems.forEach((item, idx) => {
-      sum += Number(item.amount) || 0;
-
       const row = document.createElement("div");
       row.className = "parsed-item";
 
@@ -1264,11 +1719,19 @@ ${ruleText}
           <input type="text" value="${escapeHtml(item.name)}" placeholder="商品名" data-idx="${idx}" data-field="name" />
           ${item.learned ? '<span class="learned-badge">✨学習済</span>' : ""}
         </div>
-        <div class="parsed-item-bottom">
+        <div class="parsed-item-mid">
           <select data-idx="${idx}" data-field="category">${optionsHtml}</select>
-          <input type="number" inputmode="numeric" value="${Number(item.amount) || 0}" data-idx="${idx}" data-field="amount" />
           <button type="button" class="btn btn-danger btn-sm" data-del-idx="${idx}">削除</button>
         </div>
+        <div class="parsed-item-bottom">
+          <input type="number" inputmode="numeric" value="${Number(item.baseAmount) || 0}" placeholder="印字額" data-idx="${idx}" data-field="baseAmount" />
+          <select data-idx="${idx}" data-field="taxType">
+            <option value="included" ${item.taxType === "included" ? "selected" : ""}>税込</option>
+            <option value="ex8" ${item.taxType === "ex8" ? "selected" : ""}>外税 8%</option>
+            <option value="ex10" ${item.taxType === "ex10" ? "selected" : ""}>外税 10%</option>
+          </select>
+        </div>
+        <div id="parsed-tax-preview-${idx}" class="item-tax-preview hidden"></div>
       `;
       container.appendChild(row);
     });
@@ -1278,10 +1741,12 @@ ${ruleText}
       el.addEventListener(eventType, e => {
         const idx = Number(e.target.getAttribute("data-idx"));
         const field = e.target.getAttribute("data-field");
-        if (field === "amount") {
-          parsedDraftItems[idx].amount = Number(e.target.value) || 0;
-          const total = parsedDraftItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-          document.getElementById("parsedTotal").textContent = total.toLocaleString();
+        if (field === "baseAmount") {
+          parsedDraftItems[idx].baseAmount = Number(e.target.value) || 0;
+          updateParsedTaxUI();
+        } else if (field === "taxType") {
+          parsedDraftItems[idx].taxType = e.target.value;
+          updateParsedTaxUI();
         } else {
           parsedDraftItems[idx][field] = e.target.value;
         }
@@ -1296,7 +1761,7 @@ ${ruleText}
       });
     });
 
-    document.getElementById("parsedTotal").textContent = sum.toLocaleString();
+    updateParsedTaxUI();
   }
 
   function saveLearningRule(rawName, finalName, category) {
@@ -1324,34 +1789,44 @@ ${ruleText}
       return;
     }
 
-    const validRows = parsedDraftItems.filter(it => (Number(it.amount) || 0) !== 0);
-    if (validRows.length === 0) {
+    const calc = computeParsedTaxes();
+    const toSave = parsedDraftItems
+      .map((it, idx) => ({ it, taxInfo: calc.results[idx] }))
+      .filter(({ taxInfo }) => taxInfo.final !== 0);
+
+    if (toSave.length === 0) {
       showToast("金額が0円以外の明細がありません", true);
       return;
     }
 
-    validRows.forEach((it, i) => {
+    toSave.forEach(({ it, taxInfo }, i) => {
       const finalName = (it.name || "").trim() || it.category;
       if ((it.name || "").trim()) {
         saveLearningRule(it.rawName || it.name, finalName, it.category);
       }
 
-      transactions.push({
+      const tx = {
         id: `${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         date,
         store,
         name: finalName,
         category: it.category,
-        amount: Number(it.amount),
+        amount: taxInfo.final,
         payment
-      });
+      };
+      if (it.taxType && it.taxType !== "included") {
+        tx.taxType = it.taxType;
+        tx.baseAmount = taxInfo.base;
+        tx.taxAmount = taxInfo.tax;
+      }
+      transactions.push(tx);
     });
 
     persistTransactions();
     currentMonth = date.slice(0, 7);
     updateMonthLabel();
     document.getElementById("parsedArea").style.display = "none";
-    showToast(`${validRows.length}件の明細を登録しました！`);
+    showToast(`${toSave.length}件の明細を税込で登録しました！`);
     renderSummary();
     renderHistory();
   }
@@ -1360,34 +1835,53 @@ ${ruleText}
     const date = document.getElementById("manualDate").value;
     const payment = document.getElementById("manualPayment").value;
     const category = document.getElementById("manualCategory").value;
-    const amount = Number(document.getElementById("manualAmount").value);
+    const rawAmount = Number(document.getElementById("manualAmount").value);
+    const taxType = document.getElementById("manualTaxType").value;
     const name = document.getElementById("manualName").value.trim();
 
-    if (!date || !amount) {
+    if (!date || !rawAmount) {
       showToast("日付と金額を入力してください", true);
       return;
+    }
+
+    let finalAmount = rawAmount;
+    let taxAmount = 0;
+    if (taxType === "ex8" || taxType === "ex10") {
+      const rate = taxType === "ex8" ? 0.08 : 0.10;
+      taxAmount = rawAmount >= 0 ? Math.floor(rawAmount * rate) : Math.trunc(rawAmount * rate);
+      finalAmount = rawAmount + taxAmount;
     }
 
     if (name) {
       saveLearningRule(name, name, category);
     }
 
-    transactions.push({
+    const tx = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       date,
       store: "",
       name: name || category,
       category,
-      amount,
+      amount: finalAmount,
       payment
-    });
+    };
+    if (taxType !== "included") {
+      tx.taxType = taxType;
+      tx.baseAmount = rawAmount;
+      tx.taxAmount = taxAmount;
+    }
 
+    transactions.push(tx);
     persistTransactions();
     currentMonth = date.slice(0, 7);
     updateMonthLabel();
     document.getElementById("manualAmount").value = "";
     document.getElementById("manualName").value = "";
-    showToast("家計簿に登録しました！");
+    document.getElementById("manualTaxType").value = "included";
+    updateManualTaxPreview();
+    showToast(taxType !== "included"
+      ? `税込 ${finalAmount.toLocaleString()}円 で登録しました！`
+      : "家計簿に登録しました！");
     renderSummary();
     renderHistory();
   }
@@ -1515,6 +2009,10 @@ ${ruleText}
 
     container.innerHTML = list.map(t => {
       const isPending = pendingDeleteId === t.id;
+      const hasTaxMeta = t.taxType && t.taxType !== "included" && Number.isFinite(Number(t.baseAmount));
+      const taxMetaText = hasTaxMeta
+        ? `<div class="tx-meta">${escapeHtml(TAX_LABELS[t.taxType] || t.taxType)}: 税抜 ${Number(t.baseAmount).toLocaleString()}円＋税 ${Number(t.taxAmount || 0).toLocaleString()}円</div>`
+        : "";
       return `
         <div class="tx-item">
           <div>
@@ -1524,6 +2022,7 @@ ${ruleText}
             </div>
             <div class="tx-title">${escapeHtml(t.name)}</div>
             ${t.store ? `<div class="tx-meta">店名: ${escapeHtml(t.store)}</div>` : ""}
+            ${taxMetaText}
           </div>
           <div class="tx-right">
             <div class="tx-amount">${Number(t.amount).toLocaleString()}円</div>
