@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#d47a84" />
   <title>AIレシート家計簿</title>
+  <link rel="apple-touch-icon" href="kakeibo-icon.png">
+  <meta name="apple-mobile-web-app-title" content="家計簿">
+  <link rel="icon" type="image/png" href="kakeibo-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
@@ -47,17 +52,20 @@
       position: fixed;
       top: 14px;
       left: 50%;
-      transform: translateX(-50%) translateY(-100px);
+      transform: translateX(-50%) translateY(calc(-100% - 30px));
       background: #4a3b36;
       color: #fff;
-      padding: 11px 20px;
-      border-radius: 99px;
+      padding: 11px 18px;
+      border-radius: 18px;
       font-size: 13px;
       font-weight: 700;
       z-index: 999;
       box-shadow: 0 6px 18px rgba(74, 59, 54, 0.22);
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-      max-width: 90%;
+      max-width: 92%;
+      max-height: 40vh;
+      overflow-y: auto;
+      word-break: break-word;
       text-align: center;
       pointer-events: none;
     }
@@ -66,6 +74,7 @@
     }
     #toast.error {
       background: var(--danger);
+      pointer-events: auto;
     }
 
     header {
@@ -204,6 +213,7 @@
     input[type="password"],
     select {
       width: 100%;
+      min-height: 42px;
       padding: 10px 12px;
       border: 1.5px solid var(--border);
       border-radius: 12px;
@@ -212,6 +222,9 @@
       color: var(--text);
       font-family: inherit;
       outline: none;
+    }
+    input[type="date"] {
+      -webkit-appearance: none;
     }
     input:focus, select:focus {
       border-color: var(--primary);
@@ -302,6 +315,7 @@
     }
     .parsed-item input,
     .parsed-item select {
+      min-height: 36px;
       padding: 7px 9px;
       font-size: 14px;
       border-radius: 10px;
@@ -707,7 +721,7 @@
       <div class="form-group">
         <label class="field-label">使用モデル</label>
         <select id="modelSelect">
-          <option value="gemini-2.5-flash">gemini-2.5-flash（推奨・高速）</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（推奨・最新）</option>
           <option value="gemini-2.5-pro">gemini-2.5-pro（高精度）</option>
         </select>
       </div>
@@ -789,6 +803,13 @@
     { name: "その他", budget: 10000 }
   ];
 
+  const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+  const DEPRECATED_MODELS = new Set([
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash"
+  ]);
+
   const STORAGE_KEYS = {
     TX: "kakeibo_gh_transactions_v1",
     BUDGETS: "kakeibo_gh_budgets_v1",
@@ -815,7 +836,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.className = "";
-    }, 3000);
+    }, isError ? 5000 : 3000);
   }
 
   function normalizeKey(str) {
@@ -823,6 +844,15 @@
       .trim()
       .toLowerCase()
       .replace(/[\s ]+/g, "");
+  }
+
+  function getActiveModel() {
+    let saved = (localStorage.getItem(STORAGE_KEYS.MODEL) || "").trim();
+    if (!saved || DEPRECATED_MODELS.has(saved)) {
+      saved = DEFAULT_MODEL;
+      localStorage.setItem(STORAGE_KEYS.MODEL, saved);
+    }
+    return saved;
   }
 
   function init() {
@@ -841,6 +871,7 @@
     try {
       const savedTx = localStorage.getItem(STORAGE_KEYS.TX);
       if (savedTx) transactions = JSON.parse(savedTx);
+      if (!Array.isArray(transactions)) transactions = [];
     } catch (e) {
       transactions = [];
     }
@@ -874,12 +905,19 @@
     try {
       const savedRules = localStorage.getItem(STORAGE_KEYS.RULES);
       if (savedRules) learningRules = JSON.parse(savedRules);
+      if (!learningRules || typeof learningRules !== "object") learningRules = {};
     } catch (e) {
       learningRules = {};
     }
 
     document.getElementById("apiKeyInput").value = localStorage.getItem(STORAGE_KEYS.API_KEY) || "";
-    document.getElementById("modelSelect").value = localStorage.getItem(STORAGE_KEYS.MODEL) || "gemini-2.5-flash";
+    const activeModel = getActiveModel();
+    const modelSelect = document.getElementById("modelSelect");
+    const hasOption = Array.from(modelSelect.options).some(opt => opt.value === activeModel);
+    modelSelect.value = hasOption ? activeModel : DEFAULT_MODEL;
+    if (!hasOption) {
+      localStorage.setItem(STORAGE_KEYS.MODEL, DEFAULT_MODEL);
+    }
 
     bindEvents();
     populateCategorySelects();
@@ -918,6 +956,10 @@
         const tabName = btn.getAttribute("data-tab");
         switchTab(tabName);
       });
+    });
+
+    document.getElementById("toast").addEventListener("click", () => {
+      document.getElementById("toast").className = "";
     });
   }
 
@@ -1009,7 +1051,6 @@
       if (cur.amount < 0 || (isDiscountLabel && cur.amount <= 0)) {
         const discVal = cur.amount < 0 ? cur.amount : -Math.abs(cur.amount);
         if (merged.length > 0) {
-          // 直前の正の金額の商品へ合算
           let targetIdx = merged.length - 1;
           for (let j = merged.length - 1; j >= 0; j--) {
             if (merged[j].amount + discVal >= 0) {
@@ -1047,13 +1088,13 @@
       previewEl.src = resized.dataUrl;
       previewEl.style.display = "inline-block";
 
-      const model = localStorage.getItem(STORAGE_KEYS.MODEL) || "gemini-2.5-flash";
+      const model = getActiveModel();
       const categoryNames = DEFAULT_CATEGORIES.map(c => c.name).join("、");
 
       // 学習済みルールをプロンプト用テキストに変換（最大60件）
       const ruleEntries = Object.values(learningRules).slice(-60);
       const ruleText = ruleEntries.length > 0
-        ? ruleEntries.map(r => `・印字「${r.rawName}」→ 商品名「${r.name}」 / カテゴリ「${r.category}」`).join("\n")
+        ? ruleEntries.map(r => `・印字「${r.rawName || r.name}」→ 商品名「${r.name}」 / カテゴリ「${r.category}」`).join("\n")
         : "なし";
 
       const prompt = `あなたは日本の家計簿アシスタントです。添付のレシート画像を読み取り、以下のJSON形式のみを出力してください（マークダウンや説明文は一切不要）。
@@ -1093,7 +1134,7 @@ ${ruleText}
   ]
 }`;
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1117,16 +1158,37 @@ ${ruleText}
       });
 
       if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`APIエラー (${response.status})`);
+        let detail = "";
+        try {
+          const errJson = await response.json();
+          detail = errJson?.error?.message || "";
+        } catch (e) {
+          try {
+            detail = await response.text();
+          } catch (_) {}
+        }
+        throw new Error(detail ? `APIエラー (HTTP ${response.status}: ${detail})` : `APIエラー (HTTP ${response.status})`);
       }
 
       const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const textPart = parts.find(p => p.text && !p.thought) || parts.find(p => p.text);
+      const rawText = textPart?.text;
       if (!rawText) throw new Error("AIからの応答が空でした");
 
       const cleaned = rawText.replace(/```json|```/g, "").trim();
-      const result = JSON.parse(cleaned);
+      let result;
+      try {
+        result = JSON.parse(cleaned);
+      } catch (parseErr) {
+        const firstBrace = cleaned.indexOf("{");
+        const lastBrace = cleaned.lastIndexOf("}");
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+          result = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+        } else {
+          throw new Error("読み取り結果の形式を解析できませんでした");
+        }
+      }
 
       if (result.date && /^\d{4}-\d{2}-\d{2}$/.test(result.date)) {
         document.getElementById("parsedDate").value = result.date;
@@ -1194,7 +1256,7 @@ ${ruleText}
       row.className = "parsed-item";
 
       const optionsHtml = DEFAULT_CATEGORIES.map(c =>
-        `<option value="${c.name}" ${c.name === item.category ? "selected" : ""}>${c.name}</option>`
+        `<option value="${escapeHtml(c.name)}" ${c.name === item.category ? "selected" : ""}>${escapeHtml(c.name)}</option>`
       ).join("");
 
       row.innerHTML = `
@@ -1204,16 +1266,16 @@ ${ruleText}
         </div>
         <div class="parsed-item-bottom">
           <select data-idx="${idx}" data-field="category">${optionsHtml}</select>
-          <input type="number" inputmode="numeric" value="${item.amount}" data-idx="${idx}" data-field="amount" />
+          <input type="number" inputmode="numeric" value="${Number(item.amount) || 0}" data-idx="${idx}" data-field="amount" />
           <button type="button" class="btn btn-danger btn-sm" data-del-idx="${idx}">削除</button>
         </div>
       `;
       container.appendChild(row);
     });
 
-    // イベント委譲で入力・削除を接続
     container.querySelectorAll("input, select").forEach(el => {
-      el.addEventListener("input", e => {
+      const eventType = el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(eventType, e => {
         const idx = Number(e.target.getAttribute("data-idx"));
         const field = e.target.getAttribute("data-field");
         if (field === "amount") {
@@ -1270,7 +1332,6 @@ ${ruleText}
 
     validRows.forEach((it, i) => {
       const finalName = (it.name || "").trim() || it.category;
-      // 商品名とカテゴリを学習（支払い方法は記憶しない）
       if ((it.name || "").trim()) {
         saveLearningRule(it.rawName || it.name, finalName, it.category);
       }
@@ -1379,7 +1440,7 @@ ${ruleText}
     payBox.innerHTML = Object.entries(paySpent)
       .map(([k, v]) => `
         <div class="pay-chip">
-          <div class="pay-chip-label">${k}</div>
+          <div class="pay-chip-label">${escapeHtml(k)}</div>
           <div class="pay-chip-val">${v.toLocaleString()}円</div>
         </div>
       `)
@@ -1403,7 +1464,7 @@ ${ruleText}
       const subHtml = items.length > 0
         ? items.map(it => `
             <div class="cat-sub-line">
-              <span>${it.date.slice(5)} ${escapeHtml(it.name)}${it.store ? ` (${escapeHtml(it.store)})` : ""}</span>
+              <span>${escapeHtml(it.date.slice(5))} ${escapeHtml(it.name)}${it.store ? ` (${escapeHtml(it.store)})` : ""}</span>
               <span>${Number(it.amount).toLocaleString()}円</span>
             </div>
           `).join("")
@@ -1417,7 +1478,7 @@ ${ruleText}
 
       row.innerHTML = `
         <div class="cat-header">
-          <span class="cat-name">${c.name}</span>
+          <span class="cat-name">${escapeHtml(c.name)}</span>
           <div class="cat-nums">
             <span class="cat-spent">${spent.toLocaleString()}円</span>
             <span class="cat-budget"> / 予算 ${budget.toLocaleString()}円</span>
@@ -1459,7 +1520,7 @@ ${ruleText}
           <div>
             <div>
               <span class="tx-badge">${escapeHtml(t.category)}</span>
-              <span class="tx-pay">${t.date} ・ ${escapeHtml(t.payment || "クレカ")}</span>
+              <span class="tx-pay">${escapeHtml(t.date)} ・ ${escapeHtml(t.payment || "クレカ")}</span>
             </div>
             <div class="tx-title">${escapeHtml(t.name)}</div>
             ${t.store ? `<div class="tx-meta">店名: ${escapeHtml(t.store)}</div>` : ""}
@@ -1469,7 +1530,7 @@ ${ruleText}
             <button type="button"
               class="btn ${isPending ? "btn-danger-solid" : "btn-danger"} btn-sm"
               style="margin-top:4px; padding:3px 10px; font-size:11px;"
-              data-tx-del="${t.id}">
+              data-tx-del="${escapeHtml(t.id)}">
               ${isPending ? "確定削除" : "削除"}
             </button>
           </div>
@@ -1513,7 +1574,7 @@ ${ruleText}
     const container = document.getElementById("budgetEditorContainer");
     container.innerHTML = DEFAULT_CATEGORIES.map((c, idx) => `
       <div class="budget-edit-row">
-        <span style="font-weight:700; font-size:14px;">${c.name}</span>
+        <span style="font-weight:700; font-size:14px;">${escapeHtml(c.name)}</span>
         <input type="number" inputmode="numeric" id="budget-in-${idx}" value="${budgets[c.name] ?? c.budget}" />
       </div>
     `).join("");
@@ -1531,18 +1592,18 @@ ${ruleText}
 
   function renderLearningRules() {
     const container = document.getElementById("learningRulesContainer");
-    const entries = Object.values(learningRules);
+    const entries = Object.entries(learningRules);
 
     if (entries.length === 0) {
       container.innerHTML = '<p style="color:var(--muted); font-size:13px; margin:6px 0;">まだ学習データはありません。レシート読み取り後に商品名やカテゴリを直して登録すると自動で追加されます。</p>';
       return;
     }
 
-    container.innerHTML = entries.map((r, idx) => `
+    container.innerHTML = entries.map(([entryKey, r], idx) => `
       <div class="rule-row">
         <div>
           <div style="font-weight:700;">${escapeHtml(r.name)} <span class="tx-badge">${escapeHtml(r.category)}</span></div>
-          ${r.rawName !== r.name ? `<div style="font-size:11px; color:var(--muted);">印字: ${escapeHtml(r.rawName)}</div>` : ""}
+          ${r.rawName && r.rawName !== r.name ? `<div style="font-size:11px; color:var(--muted);">印字: ${escapeHtml(r.rawName)}</div>` : ""}
         </div>
         <button type="button" class="btn btn-danger btn-sm" data-rule-idx="${idx}">削除</button>
       </div>
@@ -1553,7 +1614,7 @@ ${ruleText}
         const idx = Number(e.target.getAttribute("data-rule-idx"));
         const target = entries[idx];
         if (target) {
-          delete learningRules[target.key];
+          delete learningRules[target[0]];
           localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(learningRules));
           renderLearningRules();
           showToast("学習ルールを1件削除しました");
@@ -1593,8 +1654,8 @@ ${ruleText}
       .map(t => [
         t.date,
         t.category,
-        `"${(t.name || "").replace(/"/g, '""')}"`,
-        `"${(t.store || "").replace(/"/g, '""')}"`,
+        `"${String(t.name || "").replace(/"/g, '""')}"`,
+        `"${String(t.store || "").replace(/"/g, '""')}"`,
         t.amount,
         t.payment || "クレカ"
       ].join(","));
@@ -1665,7 +1726,8 @@ ${ruleText}
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   init();
